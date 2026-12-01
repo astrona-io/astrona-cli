@@ -1,11 +1,13 @@
 package hypervisor
 
 import (
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -544,5 +546,95 @@ func TestCreateQEMUVMRefusesDuplicate(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "already running") {
 		t.Errorf("expected error to mention 'already running', got: %v", err)
+	}
+}
+
+func TestCloudInitHostname(t *testing.T) {
+	cases := map[string]string{
+		"qemu-basics-01":                     "qemu-basics-01",
+		"astro-test-ats-147-lab-010-03-01":   "astro-test-ats-147-lab-010-03-01",
+		"astro-ats-143-playground-010-03-vm": "astro-ats-143-playground-010-03-vm",
+		"Astro_Net.vm1":                      "astro-net-vm1",
+		"--lab--":                            "lab",
+		"...":                                "astrona-lab",
+		"":                                   "astrona-lab",
+		strings.Repeat("a", 63):              strings.Repeat("a", 63),
+	}
+	for in, want := range cases {
+		if got := cloudInitHostname(in); got != want {
+			t.Errorf("cloudInitHostname(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCloudInitHostnameLong(t *testing.T) {
+	// A shared prefix of 63 chars ending in a hyphen: a plain cut would
+	// leave a trailing '-' and make both VMs of the lab the same host.
+	base := "astro-test-" + strings.Repeat("x", 51) + "-"
+	names := []string{base + "vm1-and-a-long-suffix", base + "vm2-and-a-long-suffix", strings.Repeat("y", 200)}
+
+	seen := map[string]string{}
+	for _, in := range names {
+		got := cloudInitHostname(in)
+		if len(got) > 63 {
+			t.Errorf("cloudInitHostname(%q) = %q: %d chars, want at most 63", in, got, len(got))
+		}
+		if strings.HasSuffix(got, "-") || strings.HasPrefix(got, "-") || strings.Contains(got, "--") {
+			t.Errorf("cloudInitHostname(%q) = %q: not a clean RFC 1123 label", in, got)
+		}
+		if got != cloudInitHostname(in) {
+			t.Errorf("cloudInitHostname(%q) is not deterministic", in)
+		}
+		if other, dup := seen[got]; dup {
+			t.Errorf("cloudInitHostname(%q) and (%q) both = %q", in, other, got)
+		}
+		seen[got] = in
+	}
+}
+
+// exitErr runs a shell that exits with code, for a real *exec.ExitError.
+func exitErr(t *testing.T, code int) error {
+	t.Helper()
+	err := exec.Command("sh", "-c", "exit "+strconv.Itoa(code)).Run()
+	if err == nil {
+		t.Fatalf("sh exit %d returned no error", code)
+	}
+	return err
+}
+
+func TestCloudInitWaitResult(t *testing.T) {
+	degraded := "status: done\nextended_status: degraded done\nboot_status_code: enabled-by-generator\n" +
+		"errors: []\nrecoverable_errors:\nWARNING:\n\t- Failed to set the hostname to astro-ats-143-lab-010-02-01\n"
+
+	if warn, err := cloudInitWaitResult("status: done\n", nil); err != nil || warn != "" {
+		t.Errorf("exit 0: got (%q, %v), want ready with no warning", warn, err)
+	}
+
+	warn, err := cloudInitWaitResult(degraded, exitErr(t, 2))
+	if err != nil {
+		t.Fatalf("exit 2, status done: got error %v, want ready", err)
+	}
+	if !strings.HasPrefix(warn, "recoverable_errors:") || !strings.Contains(warn, "Failed to set the hostname") {
+		t.Errorf("exit 2, status done: warning = %q, want the recoverable errors", warn)
+	}
+
+	if warn, err := cloudInitWaitResult("status: done\n", exitErr(t, 2)); err != nil || warn == "" {
+		t.Errorf("exit 2 without details: got (%q, %v), want ready with a warning", warn, err)
+	}
+
+	for name, out := range map[string]string{"running": "status: running\n", "empty": ""} {
+		if _, err := cloudInitWaitResult(out, exitErr(t, 2)); err == nil {
+			t.Errorf("exit 2, %s: got ready, want not ready", name)
+		}
+	}
+
+	if _, err := cloudInitWaitResult("status: error\n", exitErr(t, 1)); err == nil {
+		t.Error("exit 1 (critical error): got ready, want not ready")
+	}
+	if _, err := cloudInitWaitResult("status: done\n", exitErr(t, 255)); err == nil {
+		t.Error("exit 255 (ssh failed): got ready, want not ready")
+	}
+	if _, err := cloudInitWaitResult("status: done\n", errors.New("context deadline exceeded")); err == nil {
+		t.Error("non-exit error: got ready, want not ready")
 	}
 }

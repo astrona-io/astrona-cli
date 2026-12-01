@@ -1774,9 +1774,13 @@ func interVMRuncmd(trust *InterVMTrust) string {
 // cloudInitHostname derives a valid cloud-init hostname/instance-id from a
 // lab's clusterName (e.g. "qemu-basics-01") instead of a generic hardcoded
 // stand-in, so a VM's identity inside the guest matches the lab that booted
-// it. Lowercases and replaces anything outside [a-z0-9-] with '-', trimming
-// to a conservative 63 chars (the DNS label limit cloud-init's hostname
-// module ultimately writes to /etc/hostname).
+// it. Lowercases and replaces anything outside [a-z0-9-] with '-' (dots too,
+// so the result is one RFC 1123 label). A name longer than 63 chars (the
+// DNS label limit cloud-init's hostname module ultimately writes to
+// /etc/hostname) keeps a prefix plus a short hash of the full name, so two
+// long names that share a prefix (the VMs of one multi-VM lab) stay distinct
+// and the same name always maps to the same hostname. The result never ends
+// in a hyphen.
 func cloudInitHostname(clusterName string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(clusterName) {
@@ -1791,12 +1795,23 @@ func cloudInitHostname(clusterName string) string {
 	if name == "" {
 		return "astrona-lab"
 	}
-	if len(name) > 63 {
-		name = name[:63]
+	if len(name) > maxHostnameLen {
+		sum := sha256.Sum256([]byte(name))
+		suffix := hex.EncodeToString(sum[:])[:hostnameHashLen]
+		prefix := strings.TrimRight(name[:maxHostnameLen-hostnameHashLen-1], "-")
+		name = prefix + "-" + suffix
 	}
 
 	return name
 }
+
+// maxHostnameLen is the longest hostname cloudInitHostname returns: one DNS
+// label (RFC 1123).
+const maxHostnameLen = 63
+
+// hostnameHashLen is how many hex chars of the full name's hash a shortened
+// hostname ends with.
+const hostnameHashLen = 8
 
 // buildCloudInitSeed writes a NoCloud user-data/meta-data pair — creating an
 // SSH user with pubKey as its credential (and optionally password auth
@@ -2151,8 +2166,22 @@ const sshProbeTimeout = 20 * time.Second
 
 // sshRun runs remoteCmd on the VM over SSH, used only for internal
 // readiness polling (waitForSSHReady) — actual lab scripts run through
-// SSHExecutor. ssh is killed when ctx ends.
+// SSHExecutor. ssh is killed when ctx ends. An error from the remote
+// command is an *exec.ExitError carrying its exit code (ssh's own failures
+// exit 255).
 func sshRun(ctx context.Context, h *config.QEMUHandle, remoteCmd string) error {
+	return sshCommand(ctx, h, remoteCmd).Run()
+}
+
+// sshOutput is sshRun that also returns the remote command's combined
+// stdout and stderr.
+func sshOutput(ctx context.Context, h *config.QEMUHandle, remoteCmd string) (string, error) {
+	out, err := sshCommand(ctx, h, remoteCmd).CombinedOutput()
+	return string(out), err
+}
+
+// sshCommand builds the ssh command sshRun and sshOutput run.
+func sshCommand(ctx context.Context, h *config.QEMUHandle, remoteCmd string) *exec.Cmd {
 	args := append(sshopts.Unattended(5),
 		"-i", h.SSHKeyPath,
 		"-p", strconv.Itoa(h.SSHPort),
@@ -2164,7 +2193,7 @@ func sshRun(ctx context.Context, h *config.QEMUHandle, remoteCmd string) error {
 
 	cmd := exec.CommandContext(ctx, "ssh", args...)
 	cmd.WaitDelay = 2 * time.Second
-	return cmd.Run()
+	return cmd
 }
 
 // cloudInitAttemptTimeout bounds one `cloud-init status --wait` attempt.
@@ -2212,8 +2241,9 @@ func pollUntil(ctx context.Context, perAttempt time.Duration, check func(ctx con
 // actually have cloud-init installed, standard on official cloud images.
 // Both gates share one deadline, timeout from now, and every SSH attempt is
 // bounded on its own, so the wait ends on time even when a connection hangs
-// or cloud-init never finishes.
-func waitForSSHReady(h *config.QEMUHandle, timeout time.Duration) error {
+// or cloud-init never finishes. A cloud-init run that finished with only
+// recoverable errors counts as ready; warn is told what they were.
+func waitForSSHReady(h *config.QEMUHandle, timeout time.Duration, warn func(format string, a ...any)) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
@@ -2221,11 +2251,70 @@ func waitForSSHReady(h *config.QEMUHandle, timeout time.Duration) error {
 		return fmt.Errorf("timed out after %s waiting for SSH to become available on %s:%d: %w", timeout, h.SSHHost, h.SSHPort, err)
 	}
 
-	if err := pollUntil(ctx, cloudInitAttemptTimeout, func(ctx context.Context) error { return sshRun(ctx, h, "cloud-init status --wait") }); err != nil {
+	if err := pollUntil(ctx, cloudInitAttemptTimeout, func(ctx context.Context) error {
+		out, err := sshOutput(ctx, h, cloudInitWaitCmd)
+		recoverable, err := cloudInitWaitResult(out, err)
+		if err == nil && recoverable != "" {
+			warn("cloud-init finished with recoverable errors on %s:%d; continuing:\n%s", h.SSHHost, h.SSHPort, recoverable)
+		}
+		return err
+	}); err != nil {
 		return fmt.Errorf("timed out after %s waiting for cloud-init to finish on %s:%d: %w", timeout, h.SSHHost, h.SSHPort, err)
 	}
 
 	return nil
+}
+
+// cloudInitWaitCmd blocks until cloud-init is done. --long adds the
+// extended status and any recoverable errors to the output, for the warning
+// when it exits 2.
+const cloudInitWaitCmd = "cloud-init status --wait --long"
+
+// cloudInitRecoverableExit is cloud-init status's exit code for "done, but
+// with recoverable errors" (cloud-init 23.4+; 1 is a critical error). Some
+// images exit with it on a boot that worked — Fedora Cloud 45 at times logs
+// "Failed to set the hostname" and still ends up with the hostname set — so
+// it must not hold the VM back.
+const cloudInitRecoverableExit = 2
+
+// cloudInitWaitResult decides whether a `cloud-init status --wait --long`
+// attempt (its combined output and error) means cloud-init is done. Exit 0
+// is ready. Exit 2 is ready only when the output says cloud-init is done;
+// the returned text is then the recoverable errors to warn about (the whole
+// output when it has no recoverable_errors section). Anything else —
+// a critical error (exit 1), ssh failing (255), an attempt cut short — is
+// returned as not ready, for the poll to try again.
+func cloudInitWaitResult(out string, err error) (string, error) {
+	if err == nil {
+		return "", nil
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != cloudInitRecoverableExit {
+		return "", err
+	}
+	if !cloudInitDone(out) {
+		return "", fmt.Errorf("cloud-init exited %d but is not done: %w", cloudInitRecoverableExit, err)
+	}
+
+	text := strings.TrimSpace(out)
+	if i := strings.Index(text, "recoverable_errors:"); i >= 0 {
+		text = strings.TrimSpace(text[i:])
+	}
+	if text == "" {
+		text = "(no details)"
+	}
+	return text, nil
+}
+
+// cloudInitDone reports whether cloud-init status output has a
+// "status: done" line.
+func cloudInitDone(out string) bool {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) == "status: done" {
+			return true
+		}
+	}
+	return false
 }
 
 // prepareAArch64Firmware locates the edk2/AAVMF UEFI firmware and creates
@@ -2567,7 +2656,7 @@ func CreateQEMUVM(clusterName, labName, baseDir string, cfg *config.QEMUConfig, 
 	tLaunch.Done()
 
 	tWait := rep.Step("Wait for VM to become SSH-ready")
-	if err := waitForSSHReady(handle, sshReadyTimeout); err != nil {
+	if err := waitForSSHReady(handle, sshReadyTimeout, rep.Warn); err != nil {
 		// The console log goes with the state dir; keep its end in the
 		// run log so a VM that never booted can still be diagnosed.
 		writeConsoleTail(tWait.Output(), consolePath, 40)
