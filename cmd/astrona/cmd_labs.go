@@ -122,7 +122,16 @@ func labArg(args []string, flags *rootFlags) error {
 			} else {
 				ui.Infof("%s comes from %s, not %s — it runs like a --git lab, without an Astrona lab session", l.ID, t.Repo, catalog.DefaultOrg)
 			}
-			flags.gitURL, flags.gitRef, flags.configPath = t.Repo, "", l.Path
+			// A training a course locks to a released version runs at the
+			// commit that release was built from; any other at its default
+			// branch.
+			if t.Version != "" && t.Ref == "" {
+				return fmt.Errorf("%s is locked to version %s, but the catalog names no commit for it — `astrona labs --refresh` re-reads the catalog", t.ID, t.Version)
+			}
+			if t.Ref != "" {
+				ui.Infof("%s is locked to version %s — running it at commit %s", t.ID, t.Version, t.Ref[:12])
+			}
+			flags.gitURL, flags.gitRef, flags.configPath = t.Repo, t.Ref, l.Path
 			return nil
 		}
 	}
