@@ -199,7 +199,9 @@ Training ids are unique (in any case). When two sources declare the same id, the
 
 ## Safety
 
-A lab from the catalog is a remote lab: astrona fetches the training's repository with git and **asks for your trust** before running it, showing what it will do — like any `--git` lab (`--trust` approves it up front, e.g. in CI). An official training's lab (`astrona-io`) skips the prompt only when the fetched commit is the one astrona.io publishes for that training and the checkout is unchanged; any mismatch asks as usual (see [Official labs](remote-config.md#official-labs)). Everything a manifest says is treated as data: a lab path that would leave the repository is rejected. A path that exists on your disk always wins over a catalog name.
+A lab from the catalog is a remote lab: astrona fetches the training's repository with git and **asks for your trust** before running it, showing what it will do — like any `--git` lab (`--trust` approves it up front, e.g. in CI). An official training's lab (`astrona-io`) skips the prompt only when the fetched commit is the one astrona.io publishes for that training and the checkout is unchanged; any mismatch asks as usual (see [Official labs](remote-config.md#official-labs)).
+
+A training a course on astrona.io locks to a released version (the course page shows a version badge such as `v0.1.0`) runs at the commit that release was built from, not the default branch: the catalog names the version and commit, and astrona checks the repository out at that commit (`ATS031 is locked to version 0.1.0 — running it at commit …`). That is the commit astrona.io publishes for it, so the trust prompt is skipped as for any official lab. Every other training follows its default branch. astrona doesn't pull the released package or check its digest itself; astrona.io did that when it synced the lock. Everything a manifest says is treated as data: a lab path that would leave the repository is rejected. A path that exists on your disk always wins over a catalog name.
 
 ## Publishing a training
 

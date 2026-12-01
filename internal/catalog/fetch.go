@@ -121,7 +121,11 @@ func (f *Fetcher) siteTrainings() ([]Training, error) {
 			Title       string `json:"title"`
 			Description string `json:"description"`
 			Repo        string `json:"repo"`
-			Labs        []struct {
+			// A training a course locks: its released version and the
+			// commit that release was built from.
+			Version   string `json:"version"`
+			SourceSha string `json:"sourceSha"`
+			Labs      []struct {
 				Title string `json:"title"`
 				Path  string `json:"path"`
 			} `json:"labs"`
@@ -155,6 +159,19 @@ func (f *Fetcher) siteTrainings() ([]Training, error) {
 		}
 		if t.ID == "" {
 			t.ID = name
+		}
+		// Only a locked training runs at its synced commit; any other follows
+		// its default branch, as before. A locked one without a usable commit
+		// keeps its Version and no Ref: running it then fails (labArg) rather
+		// than quietly running the default branch.
+		if v := strings.TrimSpace(st.Version); v != "" {
+			t.Version = v
+			if !versionPattern.MatchString(v) {
+				t.Version = "unknown"
+			}
+			if sha := strings.ToLower(strings.TrimSpace(st.SourceSha)); commitPattern.MatchString(sha) {
+				t.Ref = sha
+			}
 		}
 		for _, l := range st.Labs {
 			p, ok := cleanLabPath(l.Path)

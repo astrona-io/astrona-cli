@@ -35,7 +35,13 @@ type Training struct {
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
 	Repo        string `json:"repo"` // git URL to clone
-	Labs        []Lab  `json:"labs"`
+	// Version and Ref are set when a course on astrona.io locks this
+	// training to a released version ("0.1.0"): Ref is the commit that
+	// release was built from, which its labs run at instead of the
+	// default branch. Both are empty for an unlocked training.
+	Version string `json:"version,omitempty"`
+	Ref     string `json:"ref,omitempty"`
+	Labs    []Lab  `json:"labs"`
 }
 
 // Catalog is every training found, with when it was fetched.
@@ -93,6 +99,13 @@ func (m manifest) content() []manifestContent {
 }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// versionPattern is a released version as the site sends it ("0.1.0");
+// commitPattern a full git commit id (SHA-1 or SHA-256).
+var (
+	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
+	commitPattern  = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+)
 
 // ParseManifest reads a training's astrona.yaml. fallbackID (the repo
 // name) is used when the manifest has no training id. Lab paths that would
