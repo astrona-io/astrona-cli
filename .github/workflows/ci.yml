@@ -232,7 +232,7 @@ jobs:
           go-version-file: 'go.mod'
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Build astrona
         run: go build -ldflags "-X main.Version=developer" -o astrona ./cmd/astrona
