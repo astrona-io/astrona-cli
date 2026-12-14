@@ -244,8 +244,8 @@ func AcademyLabError(err error, site, command, lab string) error {
 		return fmt.Errorf("%s/%s is a private lab of the Mothership %q, and your account on %s isn't docked crew of it (%w). "+
 			"Ask one of its officers to invite you, accept the invite on %s, then run \"astrona %s %s\" again — nothing was built",
 			slug, strings.TrimPrefix(lab, slug+"/"), slug, site, err, site, command, lab)
-	case errors.Is(err, account.ErrAcademyUnavailable):
-		return fmt.Errorf("the Mothership %q has no Academy on %s right now (%w), so its private labs can't be run — nothing was built", slug, site, err)
+	case errors.Is(err, account.ErrPlanRequired):
+		return fmt.Errorf("this Mothership's plan no longer includes private labs; ask an officer of %q on %s (%w) — nothing was built", slug, site, err)
 	case errors.Is(err, account.ErrUnknownLab):
 		return fmt.Errorf("the Mothership %q has no published private lab named %s (%w) — check the name in its Academy on %s; nothing was built", slug, lab, err, site)
 	case errors.Is(err, account.ErrLabChanged):

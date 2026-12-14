@@ -13,9 +13,10 @@ var (
 	// signed-in account isn't docked crew of that Mothership (or there is
 	// no Mothership by that name).
 	ErrNotCrew = errors.New("not crew of that Mothership")
-	// ErrAcademyUnavailable: the Mothership has no Academy (its plan
-	// doesn't include private labs, or it is closed).
-	ErrAcademyUnavailable = errors.New("that Mothership has no Academy")
+	// ErrPlanRequired: the Mothership's plan doesn't include private labs
+	// (now or any more, after a downgrade). Nothing is deleted: an upgrade
+	// brings them back.
+	ErrPlanRequired = errors.New("the Mothership's plan doesn't include private labs")
 	// ErrLabChanged: the private lab was changed after it was downloaded.
 	ErrLabChanged = errors.New("the private lab changed")
 )
@@ -87,8 +88,8 @@ func academyError(err error, site, what string) error {
 	switch {
 	case he.Status == http.StatusUnauthorized:
 		return fmt.Errorf("the Astrona site %s didn't accept your sign-in: %w", site, ErrSignedOut)
-	case he.Status == http.StatusForbidden && he.Code == "academy_unavailable":
-		return withMessage(ErrAcademyUnavailable, he.Message)
+	case he.Status == http.StatusForbidden && he.Code == "plan_required":
+		return withMessage(ErrPlanRequired, he.Message)
 	case he.Status == http.StatusForbidden:
 		return withMessage(ErrNotCrew, he.Message)
 	case he.Status == http.StatusNotFound:

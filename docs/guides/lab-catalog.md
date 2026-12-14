@@ -212,7 +212,7 @@ astrona login
 astrona run acme/network-policies
 ```
 
-- **Crew only.** It needs `astrona login`, and your account must be docked crew of that Mothership. Signed out, astrona says to log in; not crew (or no Mothership by that name), it says to ask one of the Mothership's officers for an invite. Nothing is built either way.
+- **Crew only.** It needs `astrona login`, and your account must be docked crew of that Mothership. Signed out, astrona says to log in; not crew (or no Mothership by that name), it says to ask one of the Mothership's officers for an invite. Nothing is built either way. If the Mothership's plan no longer includes private labs (after a downgrade), astrona says so and to ask an officer; the labs come back when the plan does.
 - **Fetched from your site.** astrona downloads the published version over your signed-in session (the same sign-in and device proof as a lab session) into `~/.astrona/academy/<mothership>/<lab>`, checks the files against the digest the site sent, and replaces any older copy. `astrona destroy acme/network-policies` and `astrona status` use the copy on disk; `run` and `submit` with the name fetch it again.
 - **Trust.** The Mothership's crew wrote it, not Astrona, so it **asks for your trust** once per version, like a `--git` lab (pinned to the SHA-256 of its files; `--trust` approves it up front).
 - **Lab session, no lab page.** It runs with a lab session in your account. There is no public lab page, so the time starts when the lab is ready; `astrona submit` sends the result and ends the attempt as for any lab. Your Mothership's officers see the result only if you share your progress with the Mothership.
