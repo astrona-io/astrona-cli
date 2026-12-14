@@ -20,6 +20,9 @@ import (
 // TrustSource identifies where cfg came from, pinned to its exact version —
 // nil for a local config (the user's own files, never prompted).
 func TrustSource(src LabSource, cfg *config.LabConfig, baseDir string) (*trust.Source, error) {
+	if IsAcademyLab(src.Catalog) {
+		return academyTrustSource(src.Catalog, baseDir)
+	}
 	if src.Git != "" {
 		out, err := exec.Command("git", "-C", baseDir, "rev-parse", "HEAD").Output()
 		if err != nil {

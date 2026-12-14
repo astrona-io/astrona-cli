@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"astrona/internal/apphome"
 	"astrona/internal/catalog"
 	"astrona/internal/gitsource"
+	"astrona/internal/labops"
 	"astrona/internal/ui"
 
 	"github.com/spf13/cobra"
@@ -93,6 +95,9 @@ func loadCatalog(refresh bool) (catalog.Catalog, error) {
 // always wins over a catalog name.
 func labArg(args []string, flags *rootFlags) error {
 	if len(args) > 0 && args[0] != "" && !flags.gitExplicit {
+		if _, err := os.Stat(args[0]); err != nil && labops.IsAcademyLab(args[0]) {
+			return academyLabArg(args[0], flags)
+		}
 		if _, err := os.Stat(args[0]); err != nil && catalog.LooksLikeLabID(args[0]) {
 			c, err := loadCatalog(false)
 			if err != nil {
@@ -151,6 +156,16 @@ func catalogLabArg(name string, flags *rootFlags) (string, error) {
 	}
 	if _, err := os.Stat(name); err == nil {
 		return name, nil
+	}
+	// A private lab already downloaded is found without asking the site
+	// again (destroy and status work offline).
+	if labops.IsAcademyLab(name) {
+		if dir, err := labops.AcademyDir(name); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, "config.yaml")); err == nil {
+				setAcademyLab(name, dir, flags)
+				return "", nil
+			}
+		}
 	}
 	if err := labArg([]string{name}, flags); err != nil {
 		return "", err
@@ -359,4 +374,35 @@ func editSources(change func([]string) ([]string, string)) error {
 	}
 	fmt.Println(msg)
 	return nil
+}
+
+// academyLabArg applies a Mothership's private lab (<mothership>/<lab>):
+// it is fetched from the signed-in site — only for docked crew of that
+// Mothership — into ~/.astrona/academy/<mothership>/<lab> and run from
+// there like a catalog lab, with a lab session in the student's account.
+func academyLabArg(name string, flags *rootFlags) error {
+	ctx := context.Background()
+	client, store, site, err := labops.AccountDeps()
+	if err != nil {
+		return err
+	}
+	creds, err := client.Active(ctx, store, site)
+	if err != nil {
+		return labops.AcademyLabError(err, site, "run", name)
+	}
+	dir, err := labops.FetchAcademyLab(ctx, &labops.Account{Client: client, Store: store, Creds: creds}, "run", name)
+	if err != nil {
+		return err
+	}
+	setAcademyLab(name, dir, flags)
+	return nil
+}
+
+// setAcademyLab points flags at the downloaded private lab name in dir.
+func setAcademyLab(name, dir string, flags *rootFlags) {
+	flags.labArg = name
+	flags.fromCurrent = false
+	flags.catalogLab = name
+	flags.gitURL, flags.gitRef = "", ""
+	flags.configPath, flags.fileName = dir, "config.yaml"
 }

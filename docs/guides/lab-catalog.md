@@ -203,6 +203,21 @@ A lab from the catalog is a remote lab: astrona fetches the training's repositor
 
 A training a course on astrona.io locks to a released version (the course page shows a version badge such as `v0.1.0`) runs at the commit that release was built from, not the default branch: the catalog names the version and commit, and astrona checks the repository out at that commit (`ATS031 is locked to version 0.1.0 — running it at commit …`). That is the commit astrona.io publishes for it, so the trust prompt is skipped as for any official lab. Every other training follows its default branch. astrona doesn't pull the released package or check its digest itself; astrona.io did that when it synced the lock. Everything a manifest says is treated as data: a lab path that would leave the repository is rejected. A path that exists on your disk always wins over a catalog name.
 
+## Private labs of a Mothership
+
+A Mothership on Astrona Business or Enterprise can keep its own labs in its Academy: written and reviewed by its crew, never public. A published one runs by its Mothership's short name and the lab's name — two lower-case parts:
+
+```bash
+astrona login
+astrona run acme/network-policies
+```
+
+- **Crew only.** It needs `astrona login`, and your account must be docked crew of that Mothership. Signed out, astrona says to log in; not crew (or no Mothership by that name), it says to ask one of the Mothership's officers for an invite. Nothing is built either way.
+- **Fetched from your site.** astrona downloads the published version over your signed-in session (the same sign-in and device proof as a lab session) into `~/.astrona/academy/<mothership>/<lab>`, checks the files against the digest the site sent, and replaces any older copy. `astrona destroy acme/network-policies` and `astrona status` use the copy on disk; `run` and `submit` with the name fetch it again.
+- **Trust.** The Mothership's crew wrote it, not Astrona, so it **asks for your trust** once per version, like a `--git` lab (pinned to the SHA-256 of its files; `--trust` approves it up front).
+- **Lab session, no lab page.** It runs with a lab session in your account. There is no public lab page, so the time starts when the lab is ready; `astrona submit` sends the result and ends the attempt as for any lab. Your Mothership's officers see the result only if you share your progress with the Mothership.
+- **Usage data** never carries a private lab's name.
+
 ## Publishing a training
 
 Give the repository an `astrona.yaml`:

@@ -351,7 +351,9 @@ func startLabSession(ctx context.Context, out, warn io.Writer, acct *Account, co
 		return ls, nil
 	}
 	opt := account.SessionOptions{Adopt: adopt}
-	if IsPlaygroundName(lab) {
+	if IsAcademyLab(lab) {
+		opt.Academy, opt.Digest = true, academyDigestFor(lab)
+	} else if IsPlaygroundName(lab) {
 		minutes, _ := cfg.Metadata.TimeLimitMinutes() // checked by lifecycle.Validate
 		opt.Kind, opt.TimeLimitMinutes = "playground", minutes
 	}
@@ -402,6 +404,18 @@ func (ls *LabStart) Done(clusterName string) {
 	if ls.Page != nil {
 		fmt.Fprintf(ls.out, "\nLab ready. Continue in your course page, or open: %s\n", ls.Page)
 		WriteTimeLimit(ls.out, ls.Session)
+		return
+	}
+	if ls.Session != nil && ls.Session.ID != "" {
+		// No lab page to start the clock (a Mothership's private lab): it
+		// starts now.
+		if _, _, err := SignalStart(context.Background(), ls.Session, time.Now()); err != nil {
+			ui.Fwarnf(ls.warn, "couldn't save this lab's start time for Astrona: %s", err)
+		}
+		fmt.Fprintf(ls.out, "\nLab ready — your time started now. Run `astrona submit` when you're done.\n")
+		if ls.Session.MaxMinutes > 0 {
+			fmt.Fprintf(ls.out, "You have %d minutes.\n", ls.Session.MaxMinutes)
+		}
 	}
 }
 

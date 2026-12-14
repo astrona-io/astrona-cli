@@ -52,6 +52,9 @@ func StartRunTelemetry(clusterName, catalog string, playground bool, runtimeType
 	if !telemetry.Current().Enabled {
 		return nil
 	}
+	if IsAcademyLab(catalog) {
+		catalog = "" // a Mothership's private lab: its name stays out of usage data
+	}
 	r := telemetry.Run{Lab: catalog, Kind: "lab", Target: "kind"}
 	if playground {
 		r.Kind = "playground"

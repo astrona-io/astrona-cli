@@ -38,27 +38,37 @@ func StartSession(ctx context.Context, w, warn io.Writer, a *Account, command, l
 	if err != nil {
 		return nil, nil, LabSessionError(err, a.Creds.Site, command, lab)
 	}
-	page, err := ValidateOpenURL(ls.URL)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s returned a lab page URL that can't be opened (%w) — nothing was built", a.Creds.Site, err)
-	}
-	if !account.SameSite(page, a.Creds.Site) {
-		return nil, nil, fmt.Errorf("%s returned a lab page on another site (%s) — refusing to open it; nothing was built", a.Creds.Site, page.Host)
-	}
-	page.RawQuery = ""
-	page.ForceQuery = false
-	page.Fragment = ""
-	who := a.Creds.Username
-	if who == "" {
-		who = "your account"
-	}
-	sess := &labstate.Session{Site: a.Creds.Site, ID: ls.ID, Lab: ls.Lab, URL: page.String(), ExpiresAt: ls.ExpiresAt, MaxMinutes: ls.MaxMinutes, Kind: ls.Kind, DeadlineAt: ls.DeadlineAt}
-	// A playground — whose watchdog removes the lab at its deadline — only
-	// when one was asked for, and never with a deadline outside what was.
 	var opt account.SessionOptions
 	if len(opts) > 0 {
 		opt = opts[0]
 	}
+	// A Mothership's private lab has no lab page: its clock starts when the
+	// lab is ready (LabStart.Done).
+	var page *url.URL
+	if !opt.Academy || ls.URL != "" {
+		p, err := ValidateOpenURL(ls.URL)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s returned a lab page URL that can't be opened (%w) — nothing was built", a.Creds.Site, err)
+		}
+		if !account.SameSite(p, a.Creds.Site) {
+			return nil, nil, fmt.Errorf("%s returned a lab page on another site (%s) — refusing to open it; nothing was built", a.Creds.Site, p.Host)
+		}
+		p.RawQuery = ""
+		p.ForceQuery = false
+		p.Fragment = ""
+		page = p
+	}
+	who := a.Creds.Username
+	if who == "" {
+		who = "your account"
+	}
+	pageURL := ""
+	if page != nil {
+		pageURL = page.String()
+	}
+	sess := &labstate.Session{Site: a.Creds.Site, ID: ls.ID, Lab: ls.Lab, URL: pageURL, ExpiresAt: ls.ExpiresAt, MaxMinutes: ls.MaxMinutes, Kind: ls.Kind, DeadlineAt: ls.DeadlineAt}
+	// A playground — whose watchdog removes the lab at its deadline — only
+	// when one was asked for, and never with a deadline outside what was.
 	if opt.Kind != "playground" {
 		if sess.IsPlayground() {
 			sess.Kind = "lab"
@@ -69,6 +79,8 @@ func StartSession(ctx context.Context, w, warn io.Writer, a *Account, command, l
 	}
 	if sess.IsPlayground() {
 		fmt.Fprintf(w, "Playground time started for %s on %s — %d minutes until it stops and is removed.\n", who, a.Creds.Site, ls.MaxMinutes)
+	} else if page == nil {
+		fmt.Fprintf(w, "Lab session started for %s on %s — its clock starts once the lab is ready.\n", who, a.Creds.Site)
 	} else {
 		fmt.Fprintf(w, "Lab session started for %s on %s — the lab page opens once the lab is ready.\n", who, a.Creds.Site)
 	}

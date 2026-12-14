@@ -44,10 +44,16 @@ type LabSession struct {
 // Adopt, when set, takes over the session with that id instead of creating
 // one: the website created it for this device and `astrona connect` was
 // sent `run` for it. Its token comes in the answer, never down the socket.
+//
+// Academy makes it a session for a Mothership's private lab
+// (<mothership>/<lab>): it goes to /api/cli/academy-labs/…/sessions, has no
+// lab page (URL ""), and Digest names the version that was downloaded.
 type SessionOptions struct {
 	Kind             string
 	TimeLimitMinutes int
 	Adopt            string
+	Academy          bool
+	Digest           string
 }
 
 // CreateLabSession asks cr's site for a session for the catalog lab lab.
@@ -77,6 +83,9 @@ func (c *Client) CreateLabSession(ctx context.Context, s Store, cr *Credentials,
 	if errors.Is(err, ErrSessionGone) {
 		return nil, err
 	}
+	if opt.Academy {
+		return nil, academyError(err, cr.Site, "start a lab session")
+	}
 	if !errors.As(err, &he) {
 		return nil, fmt.Errorf("could not reach %s to start a lab session: %w", cr.Site, err)
 	}
@@ -103,7 +112,19 @@ func (c *Client) postLabSession(ctx context.Context, cr *Credentials, lab string
 	if opt.Adopt != "" {
 		return c.adoptLabSession(ctx, cr, lab, opt.Adopt)
 	}
+	endpoint := cr.Site + "/api/cli/lab-sessions"
 	payload := map[string]any{"lab": lab}
+	if opt.Academy {
+		mothership, name, ok := strings.Cut(lab, "/")
+		if !ok {
+			return nil, fmt.Errorf("%q is not a <mothership>/<lab> name", lab)
+		}
+		endpoint = academyURL(cr.Site, mothership, name, "/sessions")
+		payload = map[string]any{}
+		if opt.Digest != "" {
+			payload["digest"] = opt.Digest
+		}
+	}
 	if opt.Kind != "" {
 		payload["kind"] = opt.Kind
 	}
@@ -114,7 +135,7 @@ func (c *Client) postLabSession(ctx context.Context, cr *Credentials, lab string
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cr.Site+"/api/cli/lab-sessions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +144,7 @@ func (c *Client) postLabSession(ctx context.Context, cr *Credentials, lab string
 	if _, err := c.send(req, cr, &ls); err != nil {
 		return nil, err
 	}
-	if ls.URL == "" {
+	if ls.URL == "" && !opt.Academy {
 		return nil, fmt.Errorf("%s started a lab session but sent no lab page URL", cr.Site)
 	}
 	return &ls, nil

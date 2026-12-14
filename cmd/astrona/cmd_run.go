@@ -61,6 +61,11 @@ func newRunCmd(flags *rootFlags) *cobra.Command {
 			"astrona starts a lab session on Astrona; once the lab is ready it prints the lab page URL. " +
 			"Your matching course page connects to it without a redirect, and setup time never counts. Labs from " +
 			"your own files or repositories (-c / --git) run without signing in.\n\n" +
+			"A Mothership's private lab (`astrona run <mothership>/<lab>`, e.g. `astrona run acme/network-policies`) " +
+			"needs `astrona login` and an account that is docked crew of that Mothership: it is fetched from your " +
+			"Astrona site into ~/" + apphome.Name() + "/academy/<mothership>/<lab>, asks for your trust once per version, " +
+			"and runs with a lab session in your account. It has no lab page: its time starts when the lab is ready, " +
+			"and `astrona submit` ends the attempt as for any lab.\n\n" +
 			"While a signed-in lab runs, a background helper sends its CPU and memory use to the lab session every " +
 			"15 seconds, and submit and playground deletion send a usage summary; `astrona settings set usage-samples no` turns " +
 			"that off. --local-only keeps the whole run on this machine: astrona does not read your sign-in, starts no " +
