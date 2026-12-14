@@ -122,7 +122,11 @@ func DeliverResult(ctx context.Context, w, warn io.Writer, clusterName string, s
 	lr, err := client.PostLabResult(ctx, store, creds, sess.ID, post)
 	switch {
 	case err == nil:
-		fmt.Fprintf(w, "Sent to your lab page (attempt %d): %s\n", lr.Attempt, resultPage(lr.URL, sess, site))
+		if page := resultPage(lr.URL, sess, site); page != "" {
+			fmt.Fprintf(w, "Sent to your lab page (attempt %d): %s\n", lr.Attempt, page)
+		} else {
+			fmt.Fprintf(w, "Sent to %s (attempt %d).\n", site, lr.Attempt)
+		}
 		return ResultSent
 	case errors.Is(err, account.ErrSessionGone):
 		fmt.Fprintln(w, "This lab's session has expired or isn't yours — the result was not sent. Run the lab again to track a new attempt.")
@@ -178,7 +182,11 @@ func queueResult(ctx context.Context, w, warn io.Writer, sess *labstate.Session,
 		if err == nil {
 			switch status.State {
 			case outbox.Online:
-				fmt.Fprintf(w, "Sent to your lab page: %s\n", sess.URL)
+				if sess.URL == "" {
+					fmt.Fprintf(w, "Sent to %s.\n", sess.Site)
+				} else {
+					fmt.Fprintf(w, "Sent to your lab page: %s\n", sess.URL)
+				}
 				return ResultSent
 			case outbox.SignedOut:
 				ui.Fwarnf(warn, "the result is queued on this machine — sign in again (astrona login) to send it to %s", sess.Site)
