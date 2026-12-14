@@ -1747,6 +1747,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#private-labs-of-a-mothership" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Private labs of a Mothership
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#publishing-a-training" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5358,6 +5369,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#private-labs-of-a-mothership" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Private labs of a Mothership
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#publishing-a-training" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5530,21 +5552,33 @@ sources you added send nothing.</p>
 <h2 id="safety">Safety<a class="headerlink" href="#safety" title="Permanent link">&para;</a></h2>
 <p>A lab from the catalog is a remote lab: astrona fetches the training's repository with git and <strong>asks for your trust</strong> before running it, showing what it will do — like any <code>--git</code> lab (<code>--trust</code> approves it up front, e.g. in CI). An official training's lab (<code>astrona-io</code>) skips the prompt only when the fetched commit is the one astrona.io publishes for that training and the checkout is unchanged; any mismatch asks as usual (see <a href="../remote-config/#official-labs">Official labs</a>).</p>
 <p>A training a course on astrona.io locks to a released version (the course page shows a version badge such as <code>v0.1.0</code>) runs at the commit that release was built from, not the default branch: the catalog names the version and commit, and astrona checks the repository out at that commit (<code>ATS031 is locked to version 0.1.0 — running it at commit …</code>). That is the commit astrona.io publishes for it, so the trust prompt is skipped as for any official lab. Every other training follows its default branch. astrona doesn't pull the released package or check its digest itself; astrona.io did that when it synced the lock. Everything a manifest says is treated as data: a lab path that would leave the repository is rejected. A path that exists on your disk always wins over a catalog name.</p>
+<h2 id="private-labs-of-a-mothership">Private labs of a Mothership<a class="headerlink" href="#private-labs-of-a-mothership" title="Permanent link">&para;</a></h2>
+<p>A Mothership on Astrona Business or Enterprise can keep its own labs in its Academy: written and reviewed by its crew, never public. A published one runs by its Mothership's short name and the lab's name — two lower-case parts:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>astrona<span class="w"> </span>login
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>astrona<span class="w"> </span>run<span class="w"> </span>acme/network-policies
+</code></pre></div>
+<ul>
+<li><strong>Crew only.</strong> It needs <code>astrona login</code>, and your account must be docked crew of that Mothership. Signed out, astrona says to log in; not crew (or no Mothership by that name), it says to ask one of the Mothership's officers for an invite. Nothing is built either way. If the Mothership's plan no longer includes private labs (after a downgrade), astrona says so and to ask an officer; the labs come back when the plan does.</li>
+<li><strong>Fetched from your site.</strong> astrona downloads the published version over your signed-in session (the same sign-in and device proof as a lab session) into <code>~/.astrona/academy/&lt;mothership&gt;/&lt;lab&gt;</code>, checks the files against the digest the site sent, and replaces any older copy. <code>astrona destroy acme/network-policies</code> and <code>astrona status</code> use the copy on disk; <code>run</code> and <code>submit</code> with the name fetch it again.</li>
+<li><strong>Trust.</strong> The Mothership's crew wrote it, not Astrona, so it <strong>asks for your trust</strong> once per version, like a <code>--git</code> lab (pinned to the SHA-256 of its files; <code>--trust</code> approves it up front).</li>
+<li><strong>Lab session, no lab page.</strong> It runs with a lab session in your account. There is no public lab page, so the time starts when the lab is ready; <code>astrona submit</code> sends the result and ends the attempt as for any lab. Your Mothership's officers see the result only if you share your progress with the Mothership.</li>
+<li><strong>Usage data</strong> never carries a private lab's name.</li>
+</ul>
 <h2 id="publishing-a-training">Publishing a training<a class="headerlink" href="#publishing-a-training" title="Permanent link">&para;</a></h2>
 <p>Give the repository an <code>astrona.yaml</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">training</span><span class="p">:</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ATS014</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"ICA:</span><span class="nv"> </span><span class="s">Traffic</span><span class="nv"> </span><span class="s">Management"</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">…</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nt">modules</span><span class="p">:</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">module-010</span>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">    </span><span class="nt">content</span><span class="p">:</span>
-<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">lab</span>
-<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">        </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"Route</span><span class="nv"> </span><span class="s">Requests</span><span class="nv"> </span><span class="s">By</span><span class="nv"> </span><span class="s">Header</span><span class="nv"> </span><span class="s">Lab"</span>
-<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="w">        </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sections/section-010/module-01/labs/lab-01</span><span class="w">   </span><span class="c1"># a lab directory with config.yaml</span>
-<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="w">        </span><span class="nt">resources</span><span class="p">:</span><span class="w">                                         </span><span class="c1"># optional: official docs for this lab</span>
-<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"Istio:</span><span class="nv"> </span><span class="s">Request</span><span class="nv"> </span><span class="s">Routing"</span>
-<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a><span class="w">            </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://istio.io/latest/docs/tasks/traffic-management/request-routing/</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">training</span><span class="p">:</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ATS014</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">  </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"ICA:</span><span class="nv"> </span><span class="s">Traffic</span><span class="nv"> </span><span class="s">Management"</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="w">  </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">…</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="nt">modules</span><span class="p">:</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">module-010</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="w">    </span><span class="nt">content</span><span class="p">:</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">lab</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="w">        </span><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="s">"Route</span><span class="nv"> </span><span class="s">Requests</span><span class="nv"> </span><span class="s">By</span><span class="nv"> </span><span class="s">Header</span><span class="nv"> </span><span class="s">Lab"</span>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="w">        </span><span class="nt">path</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sections/section-010/module-01/labs/lab-01</span><span class="w">   </span><span class="c1"># a lab directory with config.yaml</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="w">        </span><span class="nt">resources</span><span class="p">:</span><span class="w">                                         </span><span class="c1"># optional: official docs for this lab</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"Istio:</span><span class="nv"> </span><span class="s">Request</span><span class="nv"> </span><span class="s">Routing"</span>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="w">            </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://istio.io/latest/docs/tasks/traffic-management/request-routing/</span>
 </code></pre></div>
 <p>A lab's <code>resources</code> show as <strong>Relevant resources</strong> badges at the top of the
 task in the <a href="../browser-workspace/#the-workspace">browser workspace</a>, each
